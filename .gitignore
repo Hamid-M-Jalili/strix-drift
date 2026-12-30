@@ -1,0 +1,15 @@
+# Godot 4 — generated / local files
+.godot/
+build/
+*.import
+*.pck
+*.exe
+*.wasm
+*.pyc
+__pycache__/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
