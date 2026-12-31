@@ -8,8 +8,8 @@ signal lap_completed(lap_time_ms: int)
 @export var engine_force_power := 35.0
 @export var brake_power := 45.0
 @export var max_steer_deg := 22.0
-@export var steer_speed := 3.5
-@export var steer_return := 4.5
+@export var steer_speed := 2.5
+@export var steer_return := 3.5
 
 var _current_steer := 0.0
 var _handbrake := false
@@ -111,7 +111,7 @@ func _physics_process(delta: float) -> void:
 
 	# Speed-sensitive steering: less angle at speed
 	var speed_kmh := linear_velocity.length() * 3.6
-	var speed_factor := clampf(1.0 - speed_kmh / (max_speed_kmh * 1.2), 0.15, 1.0)
+	var speed_factor := clampf(1.0 - speed_kmh / 120.0, 0.08, 1.0)
 
 	# VehicleBody3D with forward = -Z needs the opposite steering sign from +Z.
 	# steer_input is +1 for steer_right, but +steering turns the car toward -X
