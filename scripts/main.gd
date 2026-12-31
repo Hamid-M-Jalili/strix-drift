@@ -72,8 +72,9 @@ func _setup_input() -> void:
 	_add_action("brake_reverse", [KEY_S, KEY_DOWN])
 	_add_action("steer_left", [KEY_A, KEY_LEFT])
 	_add_action("steer_right", [KEY_D, KEY_RIGHT])
-	_add_action("handbrake", [KEY_SPACE])
-	_add_action("flip_car", [KEY_F, KEY_SHIFT])
+	_add_action("handbrake", [KEY_SHIFT])
+	_add_action("jump", [KEY_SPACE])
+	_add_action("flip_car", [KEY_F])
 	_add_action("restart", [KEY_R])
 	_add_gamepad()
 

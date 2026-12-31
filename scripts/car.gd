@@ -104,6 +104,8 @@ func _physics_process(delta: float) -> void:
 	# --- Input ---
 	if Input.is_action_just_pressed("flip_car"):
 		_flip_right()
+	if Input.is_action_just_pressed("jump") and _on_ground():
+		linear_velocity.y = 4.5  # gentle hop: apex ~1 m
 	var steer_input := Input.get_axis("steer_left", "steer_right")
 	var throttle_input := Input.get_axis("brake_reverse", "accelerate")
 	var joy_throttle := _gamepad_throttle()
@@ -164,6 +166,13 @@ func _flip_right() -> void:
 	global_position.y = maxf(global_position.y, 0.8)
 	linear_velocity = Vector3(linear_velocity.x, 5.0, linear_velocity.z)
 	_current_steer = 0.0
+
+
+func _on_ground() -> bool:
+	return (_front_left and _front_left.is_in_contact()) or \
+		(_front_right and _front_right.is_in_contact()) or \
+		(_rear_left and _rear_left.is_in_contact()) or \
+		(_rear_right and _rear_right.is_in_contact())
 
 
 func _check_lap_progress() -> void:
