@@ -1,6 +1,9 @@
+class_name Car
 extends VehicleBody3D
-## Arcade chase car. Tuned for fun, not simulation.
-## RWD layout: rear wheels drive, front wheels steer.
+## The player car. Arcade chase car, RWD layout: rear wheels drive,
+## front wheels steer. Composes a CarStabilizer (anti-roll, downforce,
+## drag) and a LapTracker (checkpoints). Like a Java class: fields,
+## constructor-ish _ready(), and methods.
 
 signal lap_completed(lap_time_ms: int)
 
@@ -14,12 +17,8 @@ signal lap_completed(lap_time_ms: int)
 var _current_steer := 0.0
 var _handbrake := false
 
-# Lap timing
-var _lap_start_ms := 0
-var _lap_count := 0
-var _last_checkpoint := -1
-var _checkpoints_passed := 0
-var _total_checkpoints := 8
+var _stabilizer: CarStabilizer
+var _lap_tracker: LapTracker
 
 # Wheel refs
 var _front_left: VehicleWheel3D
@@ -30,11 +29,18 @@ var _rear_right: VehicleWheel3D
 
 func _ready() -> void:
 	add_to_group("car")
+	_stabilizer = CarStabilizer.new()
+	_lap_tracker = LapTracker.new()
+	_lap_tracker.lap_completed.connect(func(ms: int) -> void: lap_completed.emit(ms))
 	_build_car()
-	_lap_start_ms = Time.get_ticks_msec()
 
 
 func _build_car() -> void:
+	# Low centre of mass + angular damping: much less roll/pitch spin.
+	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	center_of_mass = Vector3(0, -0.3, 0)
+	angular_damp = 2.0
+
 	# Chassis collision
 	var col := CollisionShape3D.new()
 	var box := BoxShape3D.new()
@@ -62,10 +68,10 @@ func _build_car() -> void:
 	wheel_mat.albedo_color = Color(0.1, 0.1, 0.1)
 
 	var wheel_positions := [
-		Vector3(-0.95, 0.4, -1.0),  # front left (matches GLB front axle at -1.0)
-		Vector3(0.95, 0.4, -1.0),   # front right
-		Vector3(-0.95, 0.4, 1.4),   # rear left
-		Vector3(0.95, 0.4, 1.4),    # rear right
+		Vector3(-0.95, 0.4, -1.0), # front left (matches GLB front axle at -1.0)
+		Vector3(0.95, 0.4, -1.0),  # front right
+		Vector3(-0.95, 0.4, 1.4),  # rear left
+		Vector3(0.95, 0.4, 1.4),   # rear right
 	]
 
 	_front_left = _make_wheel(wheel_positions[0], wheel_mesh, wheel_mat, true)
@@ -100,28 +106,25 @@ func _make_wheel(pos: Vector3, mesh: CylinderMesh, mat: StandardMaterial3D, fron
 	return wheel
 
 
+
 func _physics_process(delta: float) -> void:
 	# --- Input ---
 	if Input.is_action_just_pressed("flip_car"):
 		_flip_right()
 	if Input.is_action_just_pressed("jump") and _on_ground():
-		linear_velocity.y = 4.5  # gentle hop: apex ~1 m
+		linear_velocity.y = 4.5 # gentle hop: apex ~1 m
 	var steer_input := Input.get_axis("steer_left", "steer_right")
 	var throttle_input := Input.get_axis("brake_reverse", "accelerate")
 	var joy_throttle := _gamepad_throttle()
 	if absf(joy_throttle) > absf(throttle_input):
 		throttle_input = joy_throttle
-	_handbrake = Input.is_key_pressed(KEY_SPACE) or _gamepad_handbrake()
+	_handbrake = Input.is_action_pressed("handbrake") or _gamepad_handbrake()
 
-	# Speed-sensitive steering: less angle at speed
+	# --- Steering (speed-sensitive) ---
 	var speed_kmh := linear_velocity.length() * 3.6
 	var speed_factor := clampf(1.0 - speed_kmh / 120.0, 0.08, 1.0)
-
-	# VehicleBody3D with forward = -Z needs the opposite steering sign from +Z.
-	# steer_input is +1 for steer_right, but +steering turns the car toward -X
-	# when facing -Z, so negate it.
-	var target_steer := deg_to_rad(max_steer_deg) * -steer_input * speed_factor
-	# Smooth toward target: quicker when turning in, gentler return to center
+	var target_steer := deg_to_rad(max_steer_deg) * speed_factor * -steer_input
+	# Quicker when turning in, gentler return to center
 	var rate := steer_speed if abs(target_steer) > abs(_current_steer) else steer_return
 	_current_steer = move_toward(_current_steer, target_steer, rate * delta)
 	steering = _current_steer
@@ -152,10 +155,10 @@ func _physics_process(delta: float) -> void:
 		if _front_right:
 			_front_right.brake = 0.0
 
-	# Downforce for high-speed stability (pure vertical, no yaw bias)
-	var speed := linear_velocity.length()
-	if speed > 30.0:
-		apply_central_force(Vector3.DOWN * speed * 2.0)
+	# Stability: anti-roll torque, downforce, aero drag.
+	_stabilizer.apply(self)
+
+	_lap_tracker.update(global_position)
 
 
 ## Flip the car back on its wheels: keep yaw, zero pitch/roll, kill spin,
@@ -173,48 +176,6 @@ func _on_ground() -> bool:
 		(_front_right and _front_right.is_in_contact()) or \
 		(_rear_left and _rear_left.is_in_contact()) or \
 		(_rear_right and _rear_right.is_in_contact())
-
-
-func _check_lap_progress() -> void:
-	# 8 checkpoints around the ring road; passing all in order = lap.
-	var pos := global_position
-	var cp := _checkpoint_for(pos)
-	if cp != _last_checkpoint:
-		if _last_checkpoint == -1:
-			_last_checkpoint = cp
-			_checkpoints_passed = 1
-		elif cp == (_last_checkpoint + 1) % _total_checkpoints:
-			_last_checkpoint = cp
-			_checkpoints_passed += 1
-			if _checkpoints_passed >= _total_checkpoints:
-				_checkpoints_passed = 0
-				_last_checkpoint = 0
-				var now := Time.get_ticks_msec()
-				var lap_ms := now - _lap_start_ms
-				_lap_start_ms = now
-				_lap_count += 1
-				lap_completed.emit(lap_ms)
-
-
-func _checkpoint_for(pos: Vector3) -> int:
-	# Ring road: half_w=300, half_h=200. Checkpoints go counter-clockwise.
-	var cx := pos.x
-	var cz := pos.z
-	if abs(cz + 200.0) < 40.0 and abs(cx) < 300.0:
-		return 0  # south straight (start/finish)
-	if cx > 260.0 and cz > -240.0 and cz < 0.0:
-		return 1  # south-east corner
-	if abs(cx - 300.0) < 40.0 and abs(cz) < 240.0:
-		return 2  # east straight
-	if cz > 160.0 and cx > 0.0:
-		return 3  # north-east corner
-	if abs(cz - 200.0) < 40.0 and abs(cx) < 300.0:
-		return 4  # north straight
-	if cx < -260.0 and cz > 0.0:
-		return 5  # north-west corner
-	if abs(cx + 300.0) < 40.0 and abs(cz) < 240.0:
-		return 6  # west straight
-	return 7  # south-west corner
 
 
 func _gamepad_handbrake() -> bool:
@@ -249,4 +210,5 @@ func get_speed_kmh() -> float:
 
 
 func get_lap_count() -> int:
-	return _lap_count
+	return _lap_tracker.get_lap_count()
+

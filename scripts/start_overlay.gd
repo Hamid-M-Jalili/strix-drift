@@ -1,3 +1,4 @@
+class_name StartOverlay
 extends Control
 ## Click-to-start overlay. Browsers require a user gesture before the game
 ## canvas reliably receives keyboard/controller input; this makes that
@@ -21,7 +22,7 @@ func _ready() -> void:
 
 	var label := Label.new()
 	label.name = "Prompt"
-	label.text = "STRIX DRIFT\n\nClick anywhere (or press any key) to start\n\nWASD / arrows — drive\nSPACE — handbrake · R — restart\nXbox: left stick steer · RT gas · LT brake · A drift · Start restart"
+	label.text = "STRIX DRIFT\n\nClick anywhere (or press any key) to start\n\nWASD / arrows — drive\nSPACE — jump · SHIFT — handbrake · F — flip · R — restart\nXbox: left stick steer · RT gas · LT brake · A drift · B flip · Start restart"
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.set_anchors_preset(Control.PRESET_FULL_RECT)

@@ -1,3 +1,4 @@
+class_name UI
 extends CanvasLayer
 ## HUD: timer, speed, coins, laps, messages, finish screen.
 
@@ -50,7 +51,7 @@ func _ready() -> void:
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint_label.position = Vector2(-400, 640)
 	_hint_label.size = Vector2(800, 40)
-	_hint_label.text = "WASD / arrows to drive  ·  SPACE handbrake  ·  R restart  ·  ESC quit"
+	_hint_label.text = "WASD / arrows to drive  ·  SPACE jump  ·  SHIFT handbrake  ·  F flip  ·  R restart"
 	_hint_label.modulate.a = 0.8
 	add_child(_hint_label)
 

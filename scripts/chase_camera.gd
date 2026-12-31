@@ -1,3 +1,4 @@
+class_name ChaseCamera
 extends Camera3D
 ## Smooth third-person chase camera. Follows behind the car with exponential smoothing.
 ## NOTE: scripts attached at runtime (set_script after add_child) never get _ready(),
