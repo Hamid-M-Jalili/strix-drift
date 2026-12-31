@@ -5,11 +5,11 @@ extends VehicleBody3D
 signal lap_completed(lap_time_ms: int)
 
 @export var max_speed_kmh := 140.0
-@export var engine_force_power := 55.0
+@export var engine_force_power := 35.0
 @export var brake_power := 45.0
-@export var max_steer_deg := 32.0
-@export var steer_speed := 5.0
-@export var steer_return := 8.0
+@export var max_steer_deg := 22.0
+@export var steer_speed := 3.5
+@export var steer_return := 4.5
 
 var _current_steer := 0.0
 var _handbrake := false
@@ -43,29 +43,15 @@ func _build_car() -> void:
 	col.position = Vector3(0, 0.5, 0)
 	add_child(col)
 
-	# Body visual — low-poly boxes
-	var body_mat := StandardMaterial3D.new()
-	body_mat.albedo_color = Color(0.9, 0.2, 0.2)
-	body_mat.metallic = 0.3
-	body_mat.roughness = 0.4
-
-	var chassis := MeshInstance3D.new()
-	var chassis_mesh := BoxMesh.new()
-	chassis_mesh.size = Vector3(1.8, 0.5, 4.0)
-	chassis.mesh = chassis_mesh
-	chassis.material_override = body_mat
-	chassis.position = Vector3(0, 0.55, 0)
-	add_child(chassis)
-
-	var cabin := MeshInstance3D.new()
-	var cabin_mesh := BoxMesh.new()
-	cabin_mesh.size = Vector3(1.4, 0.45, 1.8)
-	cabin.mesh = cabin_mesh
-	var cabin_mat := StandardMaterial3D.new()
-	cabin_mat.albedo_color = Color(0.15, 0.15, 0.2)
-	cabin.material_override = cabin_mat
-	cabin.position = Vector3(0, 1.0, -0.2)
-	add_child(cabin)
+	# Body visual — Kenney Racing Kit race car (CC0). GLB is 0.73x1.35 m
+	# with front toward +Z; scale 3x and rotate 180 deg so front = -Z.
+	# The GLB scene has a child-node offset (+1.05, +2.0 in x/z at 3x scale)
+	# and the body origin sits 0.25 above ground, hence the position below.
+	var visual: Node3D = (load("res://models/kenney/raceCarRed.glb") as PackedScene).instantiate()
+	visual.scale = Vector3.ONE * 3.0
+	visual.position = Vector3(-1.05, 0.10, -1.99)
+	visual.rotation_degrees.y = 180.0
+	add_child(visual)
 
 	# Wheels
 	var wheel_mesh := CylinderMesh.new()
@@ -76,8 +62,8 @@ func _build_car() -> void:
 	wheel_mat.albedo_color = Color(0.1, 0.1, 0.1)
 
 	var wheel_positions := [
-		Vector3(-0.95, 0.4, -1.3),  # front left
-		Vector3(0.95, 0.4, -1.3),   # front right
+		Vector3(-0.95, 0.4, -1.0),  # front left (matches GLB front axle at -1.0)
+		Vector3(0.95, 0.4, -1.0),   # front right
 		Vector3(-0.95, 0.4, 1.4),   # rear left
 		Vector3(0.95, 0.4, 1.4),    # rear right
 	]
@@ -104,12 +90,9 @@ func _make_wheel(pos: Vector3, mesh: CylinderMesh, mat: StandardMaterial3D, fron
 	vis.rotation_degrees = Vector3(0, 0, 90)
 	wheel.add_child(vis)
 
-	# Wheel tuning — grippy arcade
+	# Wheel tuning — Godot defaults + rest_length 0.1
 	wheel.wheel_radius = 0.4
-	wheel.wheel_rest_length = 0.1
-	wheel.suspension_stiffness = 30.0
-	wheel.suspension_max_force = 800.0
-	wheel.wheel_friction_slip = 1.2 if front else 1.0
+	wheel.wheel_friction_slip = 12.0 if front else 10.5
 	wheel.use_as_steering = front
 	wheel.use_as_traction = not front
 
@@ -128,30 +111,31 @@ func _physics_process(delta: float) -> void:
 
 	# Speed-sensitive steering: less angle at speed
 	var speed_kmh := linear_velocity.length() * 3.6
-	var speed_factor := clampf(1.0 - speed_kmh / (max_speed_kmh * 1.5), 0.3, 1.0)
+	var speed_factor := clampf(1.0 - speed_kmh / (max_speed_kmh * 1.2), 0.15, 1.0)
 
 	# VehicleBody3D with forward = -Z needs the opposite steering sign from +Z.
 	# steer_input is +1 for steer_right, but +steering turns the car toward -X
 	# when facing -Z, so negate it.
-	var target_steer := deg_to_rad(max_steer_deg) * steer_input * speed_factor
+	var target_steer := deg_to_rad(max_steer_deg) * -steer_input * speed_factor
 	# Smooth toward target: quicker when turning in, gentler return to center
 	var rate := steer_speed if abs(target_steer) > abs(_current_steer) else steer_return
 	_current_steer = move_toward(_current_steer, target_steer, rate * delta)
 	steering = _current_steer
+	if _front_left:
+		_front_left.steering = _current_steer
+	if _front_right:
+		_front_right.steering = _current_steer
 
 	# Engine / brakes (body-level; wheels inherit via traction flags)
+	# VehicleBody3D drives +Z for positive engine_force, but the car's front
+	# is -Z, so negate: Up (throttle +1) -> -Z forward, Down (-1) -> +Z reverse.
 	var max_force := engine_force_power * 100.0
 	if _handbrake:
 		engine_force = 0.0
 		brake = brake_power * 100.0
 	else:
-		engine_force = throttle_input * max_force
-		# Reverse uses brake channel when throttle is negative and car is stopped
-		if throttle_input < 0.0 and speed_kmh < 2.0:
-			engine_force = 0.0
-			brake = abs(throttle_input) * brake_power * 100.0
-		else:
-			brake = 0.0
+		engine_force = -throttle_input * max_force
+		brake = 0.0
 
 	# Handbrake locks rear wheels only (drift)
 	if _handbrake:
@@ -166,7 +150,7 @@ func _physics_process(delta: float) -> void:
 
 	# Light downforce for high-speed stability
 	var speed := linear_velocity.length()
-	if speed > 5.0:
+	if speed > 9999.0: # disabled: component-wise multiply biased the yaw
 		apply_central_force(-global_basis.z * linear_velocity * 0.5)
 
 

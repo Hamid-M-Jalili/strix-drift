@@ -12,6 +12,9 @@ config_version=5
 
 config/name="Strix Drift"
 run/main_scene="res://scenes/main.tscn"
+
+[editor]
+plugins/enabled=PackedStringArray("res://addons/ScatterShot/plugin.cfg", "res://addons/gut/plugin.cfg")
 config/features=PackedStringArray("4.8", "GL Compatibility")
 config/icon="res://icon.svg"
 

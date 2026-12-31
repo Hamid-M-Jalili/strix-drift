@@ -30,6 +30,7 @@ func _ready() -> void:
 
 	var car_scene: PackedScene = load(CAR_SCENE)
 	car = car_scene.instantiate()
+	car.position = Vector3(0, 0.6, 0) # drop in above the wheels so suspension settles once
 	add_child(car)
 
 	camera = Camera3D.new()
@@ -291,23 +292,12 @@ func _build_road() -> void:
 
 
 func _build_scenery() -> void:
-	# Scatter low-poly "trees" (cone + cylinder) and boxes outside the road.
-	var trunk_mat := StandardMaterial3D.new()
-	trunk_mat.albedo_color = Color(0.45, 0.3, 0.18)
-	var leaf_mat := StandardMaterial3D.new()
-	leaf_mat.albedo_color = Color(0.2, 0.45, 0.2)
+	# 500 Kenney trees scattered with ScatterShot (blue-noise distribution),
+	# over the whole ground, infield included.
+	_build_scatter_trees()
 
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 12345
-
-	for i in range(60):
-		var angle := rng.randf() * TAU
-		var dist := 380.0 + rng.randf() * 120.0
-		var pos := Vector3(cos(angle) * dist, 0, sin(angle) * dist)
-		# Keep scenery off the road ring area
-		if abs(pos.x) < 340 and abs(pos.z) < 240:
-			continue
-		_build_tree(pos, trunk_mat, leaf_mat, rng)
+	rng.randomize()
 
 	# A few ramps and boxes near the road for fun
 	_build_ramp(Vector3(0, 0, -230.0), Vector3(10, 0.1, 10), 15.0)
@@ -325,25 +315,116 @@ func _build_scenery() -> void:
 		world.add_child(mi)
 
 
-func _build_tree(pos: Vector3, trunk_mat: StandardMaterial3D, leaf_mat: StandardMaterial3D, rng: RandomNumberGenerator) -> void:
-	var h := rng.randf_range(6.0, 12.0)
-	var trunk := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.3
-	cyl.bottom_radius = 0.4
-	cyl.height = h * 0.4
-	trunk.mesh = cyl
-	trunk.material_override = trunk_mat
-	trunk.position = pos + Vector3(0, h * 0.2, 0)
-	world.add_child(trunk)
+func _build_scatter_trees() -> void:
+	# ScatterShot: blue-noise distribution (no clusters, no grid gaps) over
+	# the whole 600x600 ground. Grid 12 m x density 0.27 = ~500 trees.
+	# Road exclusion is done with -1-density modulators (22 m from centreline).
+	var tree_names := [
+		"tree_pineTallA", "tree_pineTallB", "tree_pineRoundA", "tree_default",
+		"tree_oak", "tree_cone", "tree_blocks", "tree_palmTall",
+	]
+	var library := MeshLibrary.new()
+	for i in range(tree_names.size()):
+		library.create_item(i)
+		library.set_item_mesh(i, _kenney_tree_mesh(tree_names[i]))
+		library.set_item_name(i, tree_names[i])
 
-	var leaves := MeshInstance3D.new()
-	var cone := PrismMesh.new()
-	cone.size = Vector3(h * 0.6, h * 0.7, h * 0.6)
-	leaves.mesh = cone
-	leaves.material_override = leaf_mat
-	leaves.position = pos + Vector3(0, h * 0.4 + h * 0.35, 0)
-	world.add_child(leaves)
+	var collection := ScatterShotMeshes.new()
+	collection.mesh_library = library
+	collection.mesh_proportions = [10, 10, 10, 10, 10, 10, 10, 10]
+	collection.min_scale = 5.0 # Kenney trees are ~1.5 m; 5-8x => 7.5-12 m tall
+	collection.max_scale = 8.0
+	collection.min_yaw = 0.0
+	collection.max_yaw = TAU
+	collection.random_offset_x = 0.5
+	collection.random_offset_z = 0.5
+	collection.align = ScatterShotCollection.Align.WORLD
+	collection.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_DISABLED
+
+	var layer := ScatterShotLayer.new()
+	layer.collections = [collection]
+	layer.density = 0.27 # ~500 after road modulators remove ~26% of cells
+	layer.grid_scale = 12.0
+	layer.view_distance = 420.0
+	layer.fade_distance = 400.0
+	layer.chunk_size = 32
+	layer.raycast_mask = 1
+
+	var pattern := ScatterShotPattern.new()
+	pattern.layers = [layer]
+
+	var zone := ScatterShotZone.new()
+	zone.name = "TreeZone"
+	zone.shape = ScatterShotShape.Shape.RECT
+	zone.rect_size = Vector2(600.0, 600.0)
+	zone.density = 1.0
+	zone.hardness = 1.0
+	zone.depth = 50.0
+	zone.pattern = pattern
+	zone.position = Vector3(0, 20, 0) # raycasts down 50 m onto the ground
+	world.add_child(zone)
+
+	# Road modulators: density -1 cancels the zone's +1 inside the band.
+	for pos in [Vector3(0, 0, -200), Vector3(0, 0, 200)]:
+		var m := ScatterShotModulator.new()
+		m.shape = ScatterShotShape.Shape.RECT
+		m.rect_size = Vector2(644.0, 44.0)
+		m.density = -1.0
+		m.hardness = 1.0
+		m.position = pos
+		world.add_child(m)
+	for pos in [Vector3(-300, 0, 0), Vector3(300, 0, 0)]:
+		var m := ScatterShotModulator.new()
+		m.shape = ScatterShotShape.Shape.RECT
+		m.rect_size = Vector2(44.0, 444.0)
+		m.density = -1.0
+		m.hardness = 1.0
+		m.position = pos
+		world.add_child(m)
+	for pos in [Vector3(-260, 0, -160), Vector3(-260, 0, 160), Vector3(260, 0, -160), Vector3(260, 0, 160)]:
+		var m := ScatterShotModulator.new()
+		m.shape = ScatterShotShape.Shape.CIRCLE
+		m.circle_radius = 62.0
+		m.density = -1.0
+		m.hardness = 1.0
+		m.position = pos
+		world.add_child(m)
+
+
+## Combine every MeshInstance3D in a Kenney .glb into one ArrayMesh
+## (one surface per source surface, materials preserved).
+func _kenney_tree_mesh(tree_name: String) -> ArrayMesh:
+	var ps: PackedScene = load("res://models/kenney/%s.glb" % tree_name)
+	var inst: Node3D = ps.instantiate()
+	var st := SurfaceTool.new()
+	var stack: Array[Node] = [inst]
+	while stack.size() > 0:
+		var n: Node = stack.pop_back()
+		if n is MeshInstance3D:
+			var mi: MeshInstance3D = n as MeshInstance3D
+			for s in range(mi.mesh.get_surface_count()):
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				st.generate_normals()
+				st.append_from(mi.mesh, s, mi.transform)
+				st.commit()
+		for c in n.get_children():
+			stack.push_back(c)
+	return st.commit() as ArrayMesh
+
+
+func _on_road(pos: Vector3) -> bool:
+	# Road ring: straights at |x|=300 / |z|=200 (width 14), corner arcs
+	# radius 40 centred at (+/-260, +/-160). Keep 22 m from the centreline
+	# (15 m clear of the road edge) so trees never sit on the tarmac.
+	if abs(abs(pos.z) - 200.0) < 22.0 and abs(pos.x) <= 315.0:
+		return true
+	if abs(abs(pos.x) - 300.0) < 22.0 and abs(pos.z) <= 215.0:
+		return true
+	for cx in [-260.0, 260.0]:
+		for cz in [-160.0, 160.0]:
+			if abs(Vector2(pos.x, pos.z).distance_to(Vector2(cx, cz)) - 40.0) < 22.0:
+				return true
+	return false
 
 
 func _build_ramp(pos: Vector3, size: Vector3, angle_deg: float) -> void:
