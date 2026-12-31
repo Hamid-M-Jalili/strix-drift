@@ -10,7 +10,7 @@ signal lap_completed(lap_time_ms: int)
 @export var max_speed_kmh := 140.0
 @export var engine_force_power := 35.0
 @export var brake_power := 45.0
-@export var max_steer_deg := 22.0
+@export var max_steer_deg := 26.0
 @export var steer_speed := 2.5
 @export var steer_return := 3.5
 
@@ -98,7 +98,7 @@ func _make_wheel(pos: Vector3, mesh: CylinderMesh, mat: StandardMaterial3D, fron
 
 	# Wheel tuning — Godot defaults + rest_length 0.1
 	wheel.wheel_radius = 0.4
-	wheel.wheel_friction_slip = 12.0 if front else 10.5
+	wheel.wheel_friction_slip = 10.5 if front else 12.0
 	wheel.use_as_steering = front
 	wheel.use_as_traction = not front
 
@@ -122,7 +122,7 @@ func _physics_process(delta: float) -> void:
 
 	# --- Steering (speed-sensitive) ---
 	var speed_kmh := linear_velocity.length() * 3.6
-	var speed_factor := clampf(1.0 - speed_kmh / 120.0, 0.08, 1.0)
+	var speed_factor := clampf(1.0 - speed_kmh / 90.0, 0.02, 1.0)
 	var target_steer := deg_to_rad(max_steer_deg) * speed_factor * -steer_input
 	# Quicker when turning in, gentler return to center
 	var rate := steer_speed if abs(target_steer) > abs(_current_steer) else steer_return
@@ -155,8 +155,8 @@ func _physics_process(delta: float) -> void:
 		if _front_right:
 			_front_right.brake = 0.0
 
-	# Stability: anti-roll torque, downforce, aero drag.
-	_stabilizer.apply(self)
+	# Stability: anti-roll torque, downforce, aero drag, sway bars.
+	_stabilizer.apply(self, [_front_left, _front_right, _rear_left, _rear_right])
 
 	_lap_tracker.update(global_position)
 
