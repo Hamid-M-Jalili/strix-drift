@@ -102,6 +102,8 @@ func _make_wheel(pos: Vector3, mesh: CylinderMesh, mat: StandardMaterial3D, fron
 
 func _physics_process(delta: float) -> void:
 	# --- Input ---
+	if Input.is_action_just_pressed("flip_car"):
+		_flip_right()
 	var steer_input := Input.get_axis("steer_left", "steer_right")
 	var throttle_input := Input.get_axis("brake_reverse", "accelerate")
 	var joy_throttle := _gamepad_throttle()
@@ -148,10 +150,20 @@ func _physics_process(delta: float) -> void:
 		if _front_right:
 			_front_right.brake = 0.0
 
-	# Light downforce for high-speed stability
+	# Downforce for high-speed stability (pure vertical, no yaw bias)
 	var speed := linear_velocity.length()
-	if speed > 9999.0: # disabled: component-wise multiply biased the yaw
-		apply_central_force(-global_basis.z * linear_velocity * 0.5)
+	if speed > 30.0:
+		apply_central_force(Vector3.DOWN * speed * 2.0)
+
+
+## Flip the car back on its wheels: keep yaw, zero pitch/roll, kill spin,
+## lift it clear of the ground and give it a small hop.
+func _flip_right() -> void:
+	rotation = Vector3(0.0, rotation.y, 0.0)
+	angular_velocity = Vector3.ZERO
+	global_position.y = maxf(global_position.y, 0.8)
+	linear_velocity = Vector3(linear_velocity.x, 5.0, linear_velocity.z)
+	_current_steer = 0.0
 
 
 func _check_lap_progress() -> void:
