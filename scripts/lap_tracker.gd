@@ -6,8 +6,6 @@ extends RefCounted
 
 signal lap_completed(lap_time_ms: int)
 
-const TOTAL_CHECKPOINTS := 8
-
 var _lap_start_ms: int = 0
 var _lap_count: int = 0
 var _last_checkpoint: int = -1
@@ -23,16 +21,17 @@ func get_lap_count() -> int:
 
 
 func update(pos: Vector3) -> void:
+	var total := GameConfig.load_config().checkpoint_count
 	var cp := _checkpoint_for(pos)
 	if cp == _last_checkpoint:
 		return
 	if _last_checkpoint == -1:
 		_last_checkpoint = cp
 		_checkpoints_passed = 1
-	elif cp == (_last_checkpoint + 1) % TOTAL_CHECKPOINTS:
+	elif cp == (_last_checkpoint + 1) % total:
 		_last_checkpoint = cp
 		_checkpoints_passed += 1
-		if _checkpoints_passed >= TOTAL_CHECKPOINTS:
+		if _checkpoints_passed >= total:
 			_checkpoints_passed = 0
 			_last_checkpoint = 0
 			var now := Time.get_ticks_msec()
@@ -43,21 +42,25 @@ func update(pos: Vector3) -> void:
 
 
 func _checkpoint_for(pos: Vector3) -> int:
-	# Ring road: half_w=300, half_h=200. Checkpoints go counter-clockwise.
+	# Ring road from GameConfig. Checkpoints go counter-clockwise.
+	var cfg := GameConfig.load_config()
+	var band := cfg.checkpoint_band
+	var w := cfg.ring_half_width
+	var d := cfg.ring_half_depth
 	var cx := pos.x
 	var cz := pos.z
-	if abs(cz + 200.0) < 40.0 and abs(cx) < 300.0:
+	if abs(cz + d) < band and abs(cx) < w:
 		return 0 # south straight (start/finish)
-	if cx > 260.0 and cz > -240.0 and cz < 0.0:
+	if cx > w - cfg.corner_radius and cz > -(d + band) and cz < 0.0:
 		return 1 # south-east corner
-	if abs(cx - 300.0) < 40.0 and abs(cz) < 240.0:
+	if abs(cx - w) < band and abs(cz) < d + band:
 		return 2 # east straight
-	if cz > 160.0 and cx > 0.0:
+	if cz > d - cfg.corner_radius and cx > 0.0:
 		return 3 # north-east corner
-	if abs(cz - 200.0) < 40.0 and abs(cx) < 300.0:
+	if abs(cz - d) < band and abs(cx) < w:
 		return 4 # north straight
-	if cx < -260.0 and cz > 0.0:
+	if cx < -(w - cfg.corner_radius) and cz > 0.0:
 		return 5 # north-west corner
-	if abs(cx + 300.0) < 40.0 and abs(cz) < 240.0:
+	if abs(cx + w) < band and abs(cz) < d + band:
 		return 6 # west straight
 	return 7 # south-west corner

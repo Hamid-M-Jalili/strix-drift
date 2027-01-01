@@ -8,8 +8,9 @@ static func build(world: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 
-	_build_ramp(world, Vector3(0, 0, -230.0), Vector3(10, 0.1, 10), 15.0)
-	_build_ramp(world, Vector3(120, 0, 230.0), Vector3(10, 0.1, 10), -15.0)
+	var angle := GameConfig.load_config().ramp_angle_deg
+	_build_ramp(world, Vector3(0, 0, -230.0), Vector3(10, 0.1, 10), angle)
+	_build_ramp(world, Vector3(120, 0, 230.0), Vector3(10, 0.1, 10), -angle)
 
 	var box_mat := StandardMaterial3D.new()
 	box_mat.albedo_color = Color(0.8, 0.5, 0.2)

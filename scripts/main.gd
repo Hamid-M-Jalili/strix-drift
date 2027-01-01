@@ -80,12 +80,13 @@ func _connect_signals() -> void:
 
 
 func _build_environment() -> void:
-	# Ground plane (600x600, physics + visual)
+	# Ground plane (physics + visual), size from GameConfig.
+	var cfg := GameConfig.load_config()
 	var ground := StaticBody3D.new()
 	ground.name = "Ground"
 	var col_shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(600, 1, 600)
+	box.size = Vector3(cfg.ground_size, 1, cfg.ground_size)
 	col_shape.shape = box
 	col_shape.position = Vector3(0, -0.5, 0)
 	ground.add_child(col_shape)
@@ -93,7 +94,7 @@ func _build_environment() -> void:
 
 	var ground_mesh := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(600, 600)
+	plane.size = Vector2(cfg.ground_size, cfg.ground_size)
 	ground_mesh.mesh = plane
 	var ground_mat := StandardMaterial3D.new()
 	ground_mat.albedo_color = Color(0.2, 0.55, 0.25)

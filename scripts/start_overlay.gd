@@ -9,6 +9,7 @@ signal started
 
 
 func _ready() -> void:
+	var cfg := UIConfig.load_config()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_ALL
@@ -26,9 +27,9 @@ func _ready() -> void:
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	label.add_theme_font_size_override("font_size", 24)
+	label.add_theme_font_size_override("font_size", cfg.start_font_size)
 	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	label.add_theme_constant_override("outline_size", 8)
+	label.add_theme_constant_override("outline_size", cfg.start_outline_size)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(label)
 

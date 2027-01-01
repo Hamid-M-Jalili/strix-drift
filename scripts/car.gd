@@ -7,12 +7,7 @@ extends VehicleBody3D
 
 signal lap_completed(lap_time_ms: int)
 
-@export var max_speed_kmh := 140.0
-@export var engine_force_power := 35.0
-@export var brake_power := 45.0
-@export var max_steer_deg := 26.0
-@export var steer_speed := 2.5
-@export var steer_return := 3.5
+var _cfg: GameConfig
 
 var _current_steer := 0.0
 var _handbrake := false
@@ -29,6 +24,7 @@ var _rear_right: VehicleWheel3D
 
 func _ready() -> void:
 	add_to_group("car")
+	_cfg = GameConfig.load_config()
 	_stabilizer = CarStabilizer.new()
 	_lap_tracker = LapTracker.new()
 	_lap_tracker.lap_completed.connect(func(ms: int) -> void: lap_completed.emit(ms))
@@ -38,8 +34,8 @@ func _ready() -> void:
 func _build_car() -> void:
 	# Low centre of mass + angular damping: much less roll/pitch spin.
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	center_of_mass = Vector3(0, -0.3, 0)
-	angular_damp = 2.0
+	center_of_mass = _cfg.center_of_mass
+	angular_damp = _cfg.angular_damp
 
 	# Chassis collision
 	var col := CollisionShape3D.new()
@@ -97,8 +93,8 @@ func _make_wheel(pos: Vector3, mesh: CylinderMesh, mat: StandardMaterial3D, fron
 	wheel.add_child(vis)
 
 	# Wheel tuning — Godot defaults + rest_length 0.1
-	wheel.wheel_radius = 0.4
-	wheel.wheel_friction_slip = 10.5 if front else 12.0
+	wheel.wheel_radius = _cfg.wheel_radius
+	wheel.wheel_friction_slip = _cfg.front_wheel_friction if front else _cfg.rear_wheel_friction
 	wheel.use_as_steering = front
 	wheel.use_as_traction = not front
 
@@ -112,7 +108,7 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("flip_car"):
 		_flip_right()
 	if Input.is_action_just_pressed("jump") and _on_ground():
-		linear_velocity.y = 4.5 # gentle hop: apex ~1 m
+		linear_velocity.y = _cfg.jump_velocity
 	var steer_input := Input.get_axis("steer_left", "steer_right")
 	var throttle_input := Input.get_axis("brake_reverse", "accelerate")
 	var joy_throttle := _gamepad_throttle()
@@ -122,10 +118,10 @@ func _physics_process(delta: float) -> void:
 
 	# --- Steering (speed-sensitive) ---
 	var speed_kmh := linear_velocity.length() * 3.6
-	var speed_factor := clampf(1.0 - speed_kmh / 90.0, 0.02, 1.0)
-	var target_steer := deg_to_rad(max_steer_deg) * speed_factor * -steer_input
+	var speed_factor := clampf(1.0 - speed_kmh / _cfg.steer_falloff_divisor_kmh, _cfg.steer_falloff_floor, 1.0)
+	var target_steer := deg_to_rad(_cfg.max_steer_deg) * speed_factor * -steer_input
 	# Quicker when turning in, gentler return to center
-	var rate := steer_speed if abs(target_steer) > abs(_current_steer) else steer_return
+	var rate := _cfg.steer_in_rate if abs(target_steer) > abs(_current_steer) else _cfg.steer_out_rate
 	_current_steer = move_toward(_current_steer, target_steer, rate * delta)
 	steering = _current_steer
 	if _front_left:
@@ -136,10 +132,10 @@ func _physics_process(delta: float) -> void:
 	# Engine / brakes (body-level; wheels inherit via traction flags)
 	# VehicleBody3D drives +Z for positive engine_force, but the car's front
 	# is -Z, so negate: Up (throttle +1) -> -Z forward, Down (-1) -> +Z reverse.
-	var max_force := engine_force_power * 100.0
+	var max_force := _cfg.engine_power * _cfg.force_multiplier
 	if _handbrake:
 		engine_force = 0.0
-		brake = brake_power * 100.0
+		brake = _cfg.brake_power * _cfg.force_multiplier
 	else:
 		engine_force = -throttle_input * max_force
 		brake = 0.0
@@ -147,9 +143,9 @@ func _physics_process(delta: float) -> void:
 	# Handbrake locks rear wheels only (drift)
 	if _handbrake:
 		if _rear_left:
-			_rear_left.brake = brake_power * 100.0
+			_rear_left.brake = _cfg.brake_power * _cfg.force_multiplier
 		if _rear_right:
-			_rear_right.brake = brake_power * 100.0
+			_rear_right.brake = _cfg.brake_power * _cfg.force_multiplier
 		if _front_left:
 			_front_left.brake = 0.0
 		if _front_right:
@@ -166,8 +162,8 @@ func _physics_process(delta: float) -> void:
 func _flip_right() -> void:
 	rotation = Vector3(0.0, rotation.y, 0.0)
 	angular_velocity = Vector3.ZERO
-	global_position.y = maxf(global_position.y, 0.8)
-	linear_velocity = Vector3(linear_velocity.x, 5.0, linear_velocity.z)
+	global_position.y = maxf(global_position.y, _cfg.flip_lift_height)
+	linear_velocity = Vector3(linear_velocity.x, _cfg.flip_hop_velocity, linear_velocity.z)
 	_current_steer = 0.0
 
 

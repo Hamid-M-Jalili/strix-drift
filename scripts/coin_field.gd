@@ -6,17 +6,19 @@ extends RefCounted
 
 
 static func build(world: Node3D, on_collected: Callable) -> int:
+	var cfg := GameConfig.load_config()
 	var coin_mat := StandardMaterial3D.new()
 	coin_mat.albedo_color = Color(1.0, 0.85, 0.2)
 	coin_mat.emission_enabled = true
 	coin_mat.emission = Color(1.0, 0.8, 0.2)
 	coin_mat.emission_energy_multiplier = 0.6
 
+	var h := cfg.coin_height
 	var positions: Array[Vector3] = [
-		Vector3(-280, 1.5, -180), Vector3(-140, 1.5, -200), Vector3(0, 1.5, -200),
-		Vector3(140, 1.5, -200), Vector3(280, 1.5, -180), Vector3(300, 1.5, 0),
-		Vector3(280, 1.5, 180), Vector3(140, 1.5, 200), Vector3(0, 1.5, 200),
-		Vector3(-140, 1.5, 200), Vector3(-280, 1.5, 180), Vector3(-300, 1.5, 0),
+		Vector3(-280, h, -180), Vector3(-140, h, -200), Vector3(0, h, -200),
+		Vector3(140, h, -200), Vector3(280, h, -180), Vector3(cfg.ring_half_width, h, 0),
+		Vector3(280, h, 180), Vector3(140, h, cfg.ring_half_depth), Vector3(0, h, cfg.ring_half_depth),
+		Vector3(-140, h, cfg.ring_half_depth), Vector3(-280, h, 180), Vector3(-cfg.ring_half_width, h, 0),
 	]
 
 	for p in positions:
@@ -27,7 +29,7 @@ static func build(world: Node3D, on_collected: Callable) -> int:
 
 		var col_shape := CollisionShape3D.new()
 		var sphere := SphereShape3D.new()
-		sphere.radius = 2.5
+		sphere.radius = cfg.coin_pickup_radius
 		col_shape.shape = sphere
 		area.add_child(col_shape)
 
