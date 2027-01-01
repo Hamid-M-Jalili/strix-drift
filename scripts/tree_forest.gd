@@ -82,6 +82,41 @@ static func build(world: Node3D) -> void:
 		world.add_child(m)
 
 
+## Add a StaticBody3D + trunk CylinderShape3D for every generated tree
+## instance. ScatterShot generates chunks lazily (camera-driven), so call
+## this a couple of seconds after build(); safe to call more than once.
+static func add_colliders(world: Node3D, zone: ScatterShotZone) -> void:
+	if zone.has_meta("colliders_added"):
+		return
+	var cfg := GameConfig.load_config()
+	var stack: Array[Node] = [zone]
+	var found := 0
+	while stack.size() > 0:
+		var n: Node = stack.pop_back()
+		if n is MultiMeshInstance3D and (n as MultiMeshInstance3D).multimesh:
+			var mm := (n as MultiMeshInstance3D).multimesh
+			var base: Transform3D = (n as Node3D).global_transform
+			for i in range(mm.instance_count):
+				var t := mm.get_instance_transform(i)
+				var body := StaticBody3D.new()
+				body.name = "TreeTrunk"
+				var col := CollisionShape3D.new()
+				var cyl := CylinderShape3D.new()
+				cyl.radius = cfg.tree_trunk_radius
+				cyl.height = cfg.tree_trunk_height
+				col.shape = cyl
+				col.position = Vector3(0, cfg.tree_trunk_height * 0.5, 0)
+				body.add_child(col)
+				world.add_child(body)
+				body.global_transform = base * t
+				found += 1
+		for c in n.get_children():
+			stack.push_back(c)
+	if found > 0:
+		zone.set_meta("colliders_added", true)
+		print("TreeForest: added ", found, " trunk colliders")
+
+
 ## Combine every MeshInstance3D in a Kenney .glb into one ArrayMesh
 ## (one surface per source surface, materials preserved).
 static func _kenney_tree_mesh(tree_name: String) -> ArrayMesh:
