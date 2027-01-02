@@ -16,14 +16,18 @@ static func build(world: Node3D) -> void:
 	var library := MeshLibrary.new()
 	# ScatterShot builds one StaticBody3D per instance from the MeshLibrary
 	# item shapes (chunk.gd _add_mesh); without shapes there is no collision.
-	var trunk := CylinderShape3D.new()
-	trunk.radius = cfg.tree_trunk_radius
-	trunk.height = cfg.tree_trunk_height
+	# Shapes are in unscaled GLB units: ScatterShot scales mesh and body by
+	# the same factor, so measure each trunk's AABB from its GLB.
 	for i in range(tree_names.size()):
 		library.create_item(i)
 		library.set_item_mesh(i, _kenney_tree_mesh(tree_names[i]))
 		library.set_item_name(i, tree_names[i])
-		library.set_item_shapes(i, [trunk, Transform3D(Basis(), Vector3(0, cfg.tree_trunk_height * 0.5, 0))])
+		var ta := _trunk_aabb(tree_names[i])
+		var trunk := CylinderShape3D.new()
+		trunk.radius = maxf(maxf(absf(ta.position.x), absf(ta.position.x + ta.size.x)),
+				maxf(absf(ta.position.z), absf(ta.position.z + ta.size.z)))
+		trunk.height = ta.size.y
+		library.set_item_shapes(i, [trunk, Transform3D(Basis(), Vector3(0, ta.position.y + ta.size.y * 0.5, 0))])
 
 	var collection := ScatterShotMeshes.new()
 	collection.mesh_library = library
@@ -96,6 +100,39 @@ static func build(world: Node3D) -> void:
 		m.hardness = 1.0
 		m.position = pos
 		world.add_child(m)
+
+
+## AABB of the trunk (woodBark material) surface of a Kenney tree GLB,
+## in unscaled GLB units, for the collision cylinder.
+static func _trunk_aabb(tree_name: String) -> AABB:
+	var inst: Node3D = (load("res://models/kenney/%s.glb" % tree_name) as PackedScene).instantiate()
+	var stack: Array[Node] = [inst]
+	var result := AABB()
+	var first := true
+	while stack.size() > 0:
+		var n: Node = stack.pop_back()
+		if n is MeshInstance3D:
+			var mi: MeshInstance3D = n as MeshInstance3D
+			for s in range(mi.mesh.get_surface_count()):
+				var mat := mi.mesh.surface_get_material(s)
+				if mat == null or not mat.resource_name.begins_with("woodBark"):
+					continue
+				var verts: PackedVector3Array = mi.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+				var t := Transform3D.IDENTITY
+				var p: Node3D = mi
+				while p != null:
+					t = t * p.transform
+					p = p.get_parent() as Node3D
+				for v in verts:
+					var c := t * v
+					if first:
+						result = AABB(c, Vector3.ZERO)
+						first = false
+					else:
+						result = result.expand(c)
+		for c in n.get_children():
+			stack.push_back(c)
+	return result
 
 
 ## Combine every MeshInstance3D in a Kenney .glb into one ArrayMesh

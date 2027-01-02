@@ -146,11 +146,6 @@ static func load_config() -> GameConfig:
 @export var ramp_angle_deg: float = 15.0
 ## Size (m, cube) of the decorative obstacle boxes. Default 4.
 @export var box_size: float = 4.0
-## Collision cylinder radius (m) for tree trunks. Default 0.6.
-@export var tree_trunk_radius: float = 0.6
-## Collision cylinder height (m) for tree trunks, centred on the trunk.
-## Default 8.
-@export var tree_trunk_height: float = 8.0
 
 @export var rear_wheel_friction: float = 12.0
 ## Centre of mass offset (m). Lower Y = less roll/pitch spin. Default (0, -0.3, 0).
