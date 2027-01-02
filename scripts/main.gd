@@ -74,13 +74,6 @@ func _ready() -> void:
 
 	_connect_signals()
 
-	# Tree trunk colliders: ScatterShot generates chunks lazily, so add
-	# bodies once the chunks exist (second call is a no-op if already done).
-	var zone := world.get_node_or_null("TreeZone") as ScatterShotZone
-	if zone:
-		get_tree().create_timer(2.0).timeout.connect(func() -> void: TreeForest.add_colliders(world, zone))
-		get_tree().create_timer(6.0).timeout.connect(func() -> void: TreeForest.add_colliders(world, zone))
-
 
 func _connect_signals() -> void:
 	car.lap_completed.connect(_on_lap_completed)

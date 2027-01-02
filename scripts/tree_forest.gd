@@ -14,13 +14,20 @@ static func build(world: Node3D) -> void:
 		"tree_oak", "tree_cone", "tree_blocks", "tree_palmTall",
 	]
 	var library := MeshLibrary.new()
+	# ScatterShot builds one StaticBody3D per instance from the MeshLibrary
+	# item shapes (chunk.gd _add_mesh); without shapes there is no collision.
+	var trunk := CylinderShape3D.new()
+	trunk.radius = cfg.tree_trunk_radius
+	trunk.height = cfg.tree_trunk_height
 	for i in range(tree_names.size()):
 		library.create_item(i)
 		library.set_item_mesh(i, _kenney_tree_mesh(tree_names[i]))
 		library.set_item_name(i, tree_names[i])
+		library.set_item_shapes(i, [trunk, Transform3D(Basis(), Vector3(0, cfg.tree_trunk_height * 0.5, 0))])
 
 	var collection := ScatterShotMeshes.new()
 	collection.mesh_library = library
+	collection.collision_layer = 1 # car mask is 1; default collection layer is 2
 	collection.mesh_proportions = [10, 10, 10, 10, 10, 10, 10, 10]
 	collection.min_scale = cfg.forest_min_scale # Kenney trees are ~1.5 m
 	collection.max_scale = cfg.forest_max_scale
@@ -54,6 +61,15 @@ static func build(world: Node3D) -> void:
 	zone.position = Vector3(0, 20, 0) # raycasts down 50 m onto the ground
 	world.add_child(zone)
 
+	# Spawn clearing: keep the car spawn point (0,0,0) tree-free.
+	var spawn := ScatterShotModulator.new()
+	spawn.shape = ScatterShotShape.Shape.CIRCLE
+	spawn.circle_radius = 12.0
+	spawn.density = -1.0
+	spawn.hardness = 1.0
+	spawn.position = Vector3.ZERO
+	world.add_child(spawn)
+
 	# Road modulators: density -1 cancels the zone's +1 inside the band.
 	var band := cfg.road_clearance * 2.0
 	for pos in [Vector3(0, 0, -cfg.ring_half_depth), Vector3(0, 0, cfg.ring_half_depth)]:
@@ -80,41 +96,6 @@ static func build(world: Node3D) -> void:
 		m.hardness = 1.0
 		m.position = pos
 		world.add_child(m)
-
-
-## Add a StaticBody3D + trunk CylinderShape3D for every generated tree
-## instance. ScatterShot generates chunks lazily (camera-driven), so call
-## this a couple of seconds after build(); safe to call more than once.
-static func add_colliders(world: Node3D, zone: ScatterShotZone) -> void:
-	if zone.has_meta("colliders_added"):
-		return
-	var cfg := GameConfig.load_config()
-	var stack: Array[Node] = [zone]
-	var found := 0
-	while stack.size() > 0:
-		var n: Node = stack.pop_back()
-		if n is MultiMeshInstance3D and (n as MultiMeshInstance3D).multimesh:
-			var mm := (n as MultiMeshInstance3D).multimesh
-			var base: Transform3D = (n as Node3D).global_transform
-			for i in range(mm.instance_count):
-				var t := mm.get_instance_transform(i)
-				var body := StaticBody3D.new()
-				body.name = "TreeTrunk"
-				var col := CollisionShape3D.new()
-				var cyl := CylinderShape3D.new()
-				cyl.radius = cfg.tree_trunk_radius
-				cyl.height = cfg.tree_trunk_height
-				col.shape = cyl
-				col.position = Vector3(0, cfg.tree_trunk_height * 0.5, 0)
-				body.add_child(col)
-				world.add_child(body)
-				body.global_transform = base * t
-				found += 1
-		for c in n.get_children():
-			stack.push_back(c)
-	if found > 0:
-		zone.set_meta("colliders_added", true)
-		print("TreeForest: added ", found, " trunk colliders")
 
 
 ## Combine every MeshInstance3D in a Kenney .glb into one ArrayMesh
